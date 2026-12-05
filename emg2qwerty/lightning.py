@@ -25,6 +25,7 @@ from emg2qwerty.modules import (
     MultiBandRotationInvariantMLP,
     SpectrogramNorm,
     TDSConvEncoder,
+    RNNEncoder
 )
 from emg2qwerty.transforms import Transform
 
@@ -150,6 +151,11 @@ class TDSConvCTCModule(pl.LightningModule):
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
+        rnn_type: str| None = None,
+        hidden_size: int = 256,
+        num_layers: int = 2, 
+        bidirectional: bool = True,
+        dropout: float = 0.2
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
@@ -158,6 +164,14 @@ class TDSConvCTCModule(pl.LightningModule):
 
         # Model
         # inputs: (T, N, bands=2, electrode_channels=16, freq)
+        
+        if rnn_type is None:
+            encoder = TDSConvEncoder(num_features = num_features, block_channels = block_channels, kernel_width = kernel_width)
+            out_features = num_features
+        else:
+            encoder = RNNEncoder(num_features, hidden_size, num_layers, bidirectional, dropout, rnn_type)
+            out_features = encoder.out_features
+        
         self.model = nn.Sequential(
             # (T, N, bands=2, C=16, freq)
             SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
@@ -169,13 +183,9 @@ class TDSConvCTCModule(pl.LightningModule):
             ),
             # (T, N, num_features)
             nn.Flatten(start_dim=2),
-            TDSConvEncoder(
-                num_features=num_features,
-                block_channels=block_channels,
-                kernel_width=kernel_width,
-            ),
+            encoder,
             # (T, N, num_classes)
-            nn.Linear(num_features, charset().num_classes),
+            nn.Linear(out_features, charset().num_classes),
             nn.LogSoftmax(dim=-1),
         )
 

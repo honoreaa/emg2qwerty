@@ -278,3 +278,15 @@ class TDSConvEncoder(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
+
+
+class RNNEncoder(nn.Module):
+    def __init__(self, num_features: int, hidden_size: int=256, num_layers:int=2, bidirectional: bool = True, dropout: float=0.2, rnn_type: str="gru") -> None:
+        super().__init__()
+        rnn_cls = nn.GRU if rnn_type == "gru" else nn.LSTM
+        self.rnn = rnn_cls(input_size = num_features, hidden_size = hidden_size, num_layers = num_layers, bidirectional = bidirectional, dropout=dropout if num_layers >1 else 0.0)
+        self.dropout = nn.Dropout(dropout)
+        self.out_features = hidden_size*(2 if bidirectional else 1)
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        out, _ = self.rnn(inputs)
+        return self.dropout(out)
