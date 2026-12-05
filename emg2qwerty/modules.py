@@ -287,12 +287,24 @@ class RNNEncoder(nn.Module):
         self.rnn = rnn_cls(input_size = num_features, hidden_size = hidden_size, num_layers = num_layers, bidirectional = bidirectional, dropout=dropout if num_layers >1 else 0.0)
         self.dropout = nn.Dropout(dropout)
         self.out_features = hidden_size*(2 if bidirectional else 1)
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        inputs = inputs.contiguous()
-        if inputs.shape[0] > 4000:
+        
+    def run(self, x:torch.Tensor) -> torch.Tensor:
+        x = x.contiguous()
+        if x.shape[0] > 4000:
             with torch.backends.cudnn.flags(enabled=False):
-                
-                out, _ = self.rnn(inputs)
+                out, _ = self.rnn(x)
         else:
-            out, _ = self.rnn(inputs)
-        return self.dropout(out)
+            out, _ = self.rnn(x)
+        return out
+                
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        core, left, right = 500, 112, 12
+        T=inputs.shape[0]
+        if self.training or T <= core+right+left:
+            return self.dropout(self._run(inputs))
+        outs = []
+        for s in range(0, T, core):
+            a,b = max(0, s-left), min(T, s+core+right)
+            out = self._run(inputs[a:b])
+            outs.append(out[s-a:s-a+min(core, T-s)])
+        return self.dropout(torch.cat(outs, dim=0))
