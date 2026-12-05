@@ -288,7 +288,7 @@ class RNNEncoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.out_features = hidden_size*(2 if bidirectional else 1)
         
-    def run(self, x:torch.Tensor) -> torch.Tensor:
+    def _run(self, x:torch.Tensor) -> torch.Tensor:
         x = x.contiguous()
         if x.shape[0] > 4000:
             with torch.backends.cudnn.flags(enabled=False):
